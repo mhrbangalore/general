@@ -1,0 +1,295 @@
+logback-spring.xml configuration explanation
+
+Explain these things in detail-
+<configuration>
+
+    <!-- Console output for development -->
+    <appender name="STDOUT" class="ch.qos.logback.core.ConsoleAppender">
+        <encoder>
+            <pattern>%d{yyyy-MM-dd HH:mm:ss} [%thread] %-5level %logger{36} - %msg%n</pattern>
+        </encoder>
+    </appender>
+
+    <!-- File appender for batch jobs -->
+    <appender name="BATCH_FILE" class="ch.qos.logback.core.FileAppender">
+        <!-- placeholder, will be overridden programmatically -->
+        <file>logs/batch-job.log</file>
+        <append>true</append>
+        <encoder>
+            <pattern>{ "timestamp": "%d{yyyy-MM-dd HH:mm:ss}", "level": "%-5level", "logger": "%logger{36}", "message": "%msg" }%n</pattern>
+        </encoder>
+    </appender>
+
+    <!-- Logger for batch jobs -->
+    <logger name="com.mohan.spring_batch_revision" level="INFO" additivity="false">
+        <appender-ref ref="BATCH_FILE"/>
+    </logger>
+
+    <!-- Root logger -->
+    <root level="INFO">
+        <appender-ref ref="STDOUT"/>
+    </root>
+
+</configuration>
+
+public class BatchLogFileSetter {
+
+    public static void setBatchLogFile() {
+        LoggerContext context = (LoggerContext) LoggerFactory.getILoggerFactory();
+        Logger logger = (Logger) LoggerFactory.getLogger("com.mohan.spring_batch_revision");
+
+        FileAppender<?> fileAppender = (FileAppender<?>) logger.getAppender("BATCH_FILE");
+
+        String timestamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMddHHmmss"));
+        fileAppender.stop(); // stop old file
+        fileAppender.setFile("logs/batch-job-" + timestamp + ".log");
+        fileAppender.start(); // start new file
+    }
+
+}
+ChatGPT said:
+
+Great question 👍 — let’s break this down in detail.
+
+You have two parts here:
+
+Logback XML configuration
+
+Java code (BatchLogFileSetter) to dynamically change log file name
+
+1. Logback XML Configuration
+<configuration>
+
+    <!-- Console output for development -->
+    <appender name="STDOUT" class="ch.qos.logback.core.ConsoleAppender">
+        <encoder>
+            <pattern>
+                %d{yyyy-MM-dd HH:mm:ss} [%thread] %-5level %logger{36} - %msg%n
+            </pattern>
+        </encoder>
+    </appender>
+
+
+STDOUT appender: Writes logs to the console.
+
+Pattern:
+
+%d{yyyy-MM-dd HH:mm:ss} → Date & time of log entry.
+
+[%thread] → Thread name (useful for multi-threaded batch jobs).
+
+%-5level → Log level, left-padded to 5 chars (INFO, WARN, ERROR…).
+
+%logger{36} → Logger name, max 36 chars.
+
+%msg → Actual log message.
+
+%n → Newline.
+
+    <!-- File appender for batch jobs -->
+    <appender name="BATCH_FILE" class="ch.qos.logback.core.FileAppender">
+        <!-- placeholder, will be overridden programmatically -->
+        <file>logs/batch-job.log</file>
+        <append>true</append>
+        <encoder>
+            <pattern>
+                { "timestamp": "%d{yyyy-MM-dd HH:mm:ss}", 
+                  "level": "%-5level", 
+                  "logger": "%logger{36}", 
+                  "message": "%msg" }
+                %n
+            </pattern>
+        </encoder>
+    </appender>
+
+
+BATCH_FILE appender: Writes logs to a file.
+
+File path: Initially logs/batch-job.log, but later changed dynamically in Java.
+
+append=true: Logs will be appended if the file already exists.
+
+Pattern: Writes logs in JSON-like structure, useful for log parsing:
+
+{ "timestamp": "2025-09-24 16:10:23", "level": "INFO", "logger": "com.mohan.spring_batch_revision.MyClass", "message": "Batch job started" }
+
+    <!-- Logger for batch jobs -->
+    <logger name="com.mohan.spring_batch_revision" level="INFO" additivity="false">
+        <appender-ref ref="BATCH_FILE"/>
+    </logger>
+
+
+Defines a dedicated logger for your package com.mohan.spring_batch_revision.
+
+Level = INFO → Only INFO, WARN, ERROR (not DEBUG/TRACE).
+
+additivity=false → Prevents duplication (logs won’t bubble up to root logger unnecessarily).
+
+Appender → Sends logs to BATCH_FILE.
+
+    <!-- Root logger -->
+    <root level="INFO">
+        <appender-ref ref="STDOUT"/>
+    </root>
+
+</configuration>
+
+
+Root logger → Logs all INFO+ messages across the application.
+
+Goes to console only (STDOUT).
+
+So your setup =
+
+General logs → console.
+
+Batch-specific logs → dedicated rotating files.
+
+2. BatchLogFileSetter Java Class
+public class BatchLogFileSetter {
+
+    public static void setBatchLogFile() {
+        LoggerContext context = (LoggerContext) LoggerFactory.getILoggerFactory();
+        Logger logger = (Logger) LoggerFactory.getLogger("com.mohan.spring_batch_revision");
+
+        FileAppender<?> fileAppender = (FileAppender<?>) logger.getAppender("BATCH_FILE");
+
+        String timestamp = LocalDateTime.now()
+                .format(DateTimeFormatter.ofPattern("yyyyMMddHHmmss"));
+
+        fileAppender.stop(); // stop old file
+        fileAppender.setFile("logs/batch-job-" + timestamp + ".log");
+        fileAppender.start(); // start new file
+    }
+}
+
+What this does:
+
+Get Logback Context
+
+LoggerContext context = (LoggerContext) LoggerFactory.getILoggerFactory();
+
+
+→ Gives access to Logback’s internal state.
+
+Get the logger for your batch package
+
+Logger logger = (Logger) LoggerFactory.getLogger("com.mohan.spring_batch_revision");
+
+
+→ This matches the <logger> config in XML.
+
+Get the BATCH_FILE appender
+
+FileAppender<?> fileAppender = (FileAppender<?>) logger.getAppender("BATCH_FILE");
+
+
+Generate a timestamped log filename
+
+String timestamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMddHHmmss"));
+
+
+Example → logs/batch-job-20250924161023.log
+
+Stop old appender, set new file, restart
+
+fileAppender.stop();
+fileAppender.setFile("logs/batch-job-" + timestamp + ".log");
+fileAppender.start();
+
+
+→ Now, each time you call BatchLogFileSetter.setBatchLogFile(), a new log file is created per job run.
+
+Why this setup is useful?
+
+Per-job log files → Easy debugging. Each run has its own file:
+
+logs/batch-job-20250924161023.log
+
+logs/batch-job-20250924163500.log
+
+JSON format → Log aggregation tools (ELK, Splunk, etc.) can parse them easily.
+
+Programmatic control → You can trigger new files before each job start.
+
+✅ In summary:
+
+XML defines console + file loggers.
+
+File logger defaults to batch-job.log.
+
+Java class overrides the filename at runtime with timestamp-based names so each batch run has its own log file.
+
+Would you like me to also show you how to hook BatchLogFileSetter.setBatchLogFile() into your Spring Batch job lifecycle (e.g., via JobExecutionListener so it auto-creates a new log file before every job run)?
+
+You said:
+Yes
+ChatGPT said:
+
+Perfect 👍 — let’s extend this into a Spring Batch lifecycle integration so your log file gets auto-created for every job run.
+
+✅ Step 1: Create a JobExecutionListener
+
+Spring Batch provides JobExecutionListener hooks:
+
+beforeJob(JobExecution jobExecution) → Runs before the job starts
+
+afterJob(JobExecution jobExecution) → Runs after the job completes
+
+We’ll call BatchLogFileSetter.setBatchLogFile() inside beforeJob.
+
+import org.springframework.batch.core.JobExecution;
+import org.springframework.batch.core.JobExecutionListener;
+import org.springframework.stereotype.Component;
+
+@Component
+public class BatchJobLoggerListener implements JobExecutionListener {
+
+    @Override
+    public void beforeJob(JobExecution jobExecution) {
+        // Create a fresh log file for this run
+        BatchLogFileSetter.setBatchLogFile();
+    }
+
+    @Override
+    public void afterJob(JobExecution jobExecution) {
+        // You can log summary info here if needed
+        System.out.println("Job finished with status: " + jobExecution.getStatus());
+    }
+}
+
+✅ Step 2: Ensure Spring Batch picks up this listener
+
+If you’ve annotated it with @Component, Spring Boot will auto-detect it.
+Alternatively, you can attach it explicitly when defining your job:
+
+@Bean
+public Job myJob(JobBuilderFactory jobBuilderFactory,
+                 Step step1,
+                 BatchJobLoggerListener loggerListener) {
+    return jobBuilderFactory.get("myJob")
+            .listener(loggerListener)   // attach the listener
+            .start(step1)
+            .build();
+}
+
+✅ Step 3: What happens during execution?
+
+When you launch the job:
+
+beforeJob() runs → calls BatchLogFileSetter.setBatchLogFile()
+→ New file logs/batch-job-20250924175510.log is created.
+
+All logs from your package (com.mohan.spring_batch_revision) go into this new log file.
+
+General logs (e.g., framework logs) still go to the console (STDOUT).
+
+After job ends, afterJob() runs → You can log status or cleanup if needed.
+
+✅ Step 4: Example Run
+
+First run → creates logs/batch-job-20250924175510.log
+
+Second run → creates logs/batch-job-20250924181245.log
+
+Each run is isolated in its own file. Debugging batch failures becomes much easier.
